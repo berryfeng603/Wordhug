@@ -159,6 +159,49 @@ function study(rows,k,clue){
   type:total?TYPES[order[0]+(tie?0:att3)]:null}
 }
 
+/* ---------- 双人关系 ---------- */
+// 名称、给对方带来的、想对 TA 说的话、可以一起做的小事。顺序对应选项 1 到 8
+const ROLES=[
+ ['守护者','先想到人和感受，愿意站到对方身边','谢谢你总是顾着我的感受，有你在我很安心。','问问 TA 最近有没有累的时候，然后替 TA 分担一件小事。'],
+ ['聆听者','把感受放在心里慢慢体会，能接住没说完的话','谢谢你愿意听我说，跟你讲话不用假装没事。','留十分钟只听 TA 说，不打断，也不急着给建议。'],
+ ['军师','先看条件和办法，能陪对方把难题拆开','谢谢你在我没主意的时候，陪我一起想办法。','请 TA 说一件拿不定主意的事，一起列出两个选择。'],
+ ['解忧者','安静地把事情想清楚，让混乱变得有头绪','谢谢你帮我把心里的一团乱理清楚。','把自己最近想明白的一件事讲给 TA 听，也说说是怎么想通的。'],
+ ['同行者','留意眼前真实的快乐，会拉着对方一起去体验','谢谢你陪我去做那些小事，平常的日子也变得好玩。','约 TA 去吃一样东西或走一段路，这周就去。'],
+ ['避风港','记得细节，也珍惜熟悉的一切，让人觉得踏实','谢谢你一直都在，想到你我就觉得踏实。','说出一件自己一直记得、TA 可能已经忘了的小事。'],
+ ['点灯人','总能想到新的可能，让对方看见别的路','谢谢你让我看见，原来事情还可以这样。','跟 TA 说一件 TA 能做到、但还没试过的事。'],
+ ['知音','会去想词语背后的意思，也容易懂对方没说出口的话','谢谢你懂我，有些话不用说完你就明白。','告诉 TA，哪句话或哪件事让自己觉得被懂得。']]
+const ROLE_AT={F:0,T:2,S:4,N:6}
+// 主导功能决定大类，内外倾决定其中一种；内外倾不明显时，看这一局是否常靠近搭档。两人结果相同时，第二位换成同类的另一种
+function rolesOf(P){
+ const r=P.map(p=>ROLE_AT[p.order[0]]+((p.att||((p.axes.toward??50)>50?-1:1))<0?1:0))
+ if(r[0]===r[1])r[1]^=1
+ return r
+}
+function relation(rows,P,o){
+ const names=o.me>=0?NAMES.map((n,k)=>k===o.me?'你':'TA'):NAMES,both=P.every(p=>p.type),r=rolesOf(P),picks=(o.bonds||['','']).map(Number)
+ let out='<section class="portrait bond"><h3>你们是彼此的谁</h3>'
+ const order=o.me===1?[1,0]:[0,1]
+ if(both){
+  out+=order.map(k=>{
+   const p=P[k],R=ROLES[r[k]],top=p.order[0],why=p.ev.filter(e=>(THEMES[e.t].f[top]||0)>0).sort((a,b)=>b.v-a.v).slice(0,2).map(e=>e.i).sort((a,b)=>a-b)
+   return '<div class="is p'+k+'"><p class="role">'+names[k]+'是'+names[1-k]+'的'+R[0]+'</p><p>这一局里，'+names[k]+R[1]+'。</p>'+(why.length?'<small>来自'+why.map(i=>cite(rows,k,i)).join('、')+'</small>':'')+'</div>'
+  }).join('')
+  out+='<h4>送给彼此的小任务</h4><ul>'+order.map(k=>'<li><strong>'+names[k]+'：</strong>'+(o.me===1-k?ROLES[r[k]][3].replace(/ ?TA ?/g,'你'):ROLES[r[k]][3])+'</li>').join('')+'</ul>'
+ }else out+='<p>这一局的线索还不够判断。先回答下面的补充问题，这里会给出你们的关系。</p>'
+ if(o.demo)return out+'</section>'
+ out+='<h4>在你心里，TA 是你的谁？</h4>'
+ if(picks.every(Boolean)){
+  const said=k=>ROLES[picks[k]-1]
+  out+='<p>两人都选好了，一起揭晓：</p>'+order.map(k=>'<div class="is p'+k+'"><small>'+names[k]+'想对'+names[1-k]+'说</small><p class="role">你是我的'+said(k)[0]+'</p><p>'+said(k)[2]+'</p></div>').join('')
+  const hit=both?[0,1].filter(k=>picks[k]-1===r[1-k]).length:0
+  return out+'<p>'+(picks[0]===picks[1]?'你们给了对方同一个位置，这也是一次“碰上”。':hit===2?'你们的选择都和这一局的结果一样。':hit?'有一个选择和这一局的结果一样。':'你们心里的答案和这一局的结果不同。说说看，是哪件事让你这样选？')+'</p></section>'
+ }
+ if(o.closed)return out+'<p>房间已关闭，这一局没有揭晓。你们可以当面告诉对方。</p></section>'
+ const k=o.me>=0?o.me:picks[0]?1:0
+ out+='<p>'+(o.me>=0?(picks[k]?'已选好，等 TA 选完一起揭晓。揭晓前可以修改。':o.wait?'TA 已经选好了，就等你。':'各选一个，两人都选好才会一起揭晓。'):k?'橘花花已经选好并藏起来了。请把手机交给紫团子来选。':'请橘花花先选，别让对方看到。两人都选好才会一起揭晓。')+'</p>'
+ return out+'<div class="pick">'+ROLES.map((R,v)=>'<button type="button" data-ask="b'+k+v+'" aria-pressed="'+(picks[k]===v+1)+'" onclick="pickBond('+k+','+(v+1)+')">'+R[0]+'</button>').join('')+'</div></section>'
+}
+
 /* ---------- 组件 ---------- */
 const bar=(label,desc,v,tone)=>'<div class="fn"><span>'+label+'<small>'+desc+'</small></span><div class="meter" role="img" aria-label="'+label+' '+Math.round(v*100)+'%"><u class="'+tone+'" style="width:'+Math.round(v*100)+'%"></u></div><em>'+Math.round(v*100)+'%</em></div>'
 const fold=(title,body)=>'<details><summary>'+title+'</summary>'+body+'</details>'
@@ -257,26 +300,28 @@ function together(rows,P){
   +cell('未知区','双方都还不清楚',both?'你们都较少用到'+FN[lowBoth].n+'（'+FN[lowBoth].d+'）。下一局可以都从这个角度想一轮。':'再玩一局，从一个没聊过的主题开始。')+'</div>'
  return out+'</section>'
 }
-const method='<section class="portrait"><details><summary>结果是怎么得出的</summary><p>程序把每个词归入 '+THEMES.length+' 个主题，再按固定规则换算成四种心理功能、内外倾和其他线索。同一个词只计一次，最后的共同答案权重减半。你们的补充回答权重更高。</p><p>参考的理论：荣格的心理类型和词语联想实验、受荣格影响的十二原型、大五人格、吉尔福德的发散思维、梅德尼克的远距联想、解释水平理论、沟通适应理论和乔哈里视窗。</p><p>这些换算规则没有经过心理测量验证。一局游戏的词数很少，也会受到话题、心情和猜测对方的影响。百分比表示本局线索的分布，不代表你的长期性格，也不能用于诊断、招聘或评价他人。</p></details></section>'
+const method='<section class="portrait"><details><summary>结果是怎么得出的</summary><p>程序把每个词归入 '+THEMES.length+' 个主题，再按固定规则换算成四种心理功能、内外倾和其他线索。同一个词只计一次，最后的共同答案权重减半。你们的补充回答权重更高。</p><p>“你们是彼此的谁”由主导功能和内外倾决定，是帮你们打开话题的游戏称呼，不是对关系的评判。</p><p>参考的理论：荣格的心理类型和词语联想实验、受荣格影响的十二原型、大五人格、吉尔福德的发散思维、梅德尼克的远距联想、解释水平理论、沟通适应理论和乔哈里视窗。</p><p>这些换算规则没有经过心理测量验证。一局游戏的词数很少，也会受到话题、心情和猜测对方的影响。百分比表示本局线索的分布，不代表你的长期性格，也不能用于诊断、招聘或评价他人。</p></details></section>'
 
 return (rows,opt={})=>{
  if(!rows.length||!sameWord(rows.at(-1)[0],rows.at(-1)[1]))return ''
  const o={me:-1,demo:false,...opt},clues=opt.clues||['',''],P=[0,1].map(k=>study(rows,k,clues[k]||''))
  const first=o.me===1?1:0 // 联机时先显示自己的分析
- return hero(rows,P,o.me)+portrait(rows,P[first],o,clues[first]||'')+portrait(rows,P[1-first],o,clues[1-first]||'')+together(rows,P)+method
+ return hero(rows,P,o.me)+relation(rows,P,o)+portrait(rows,P[first],o,clues[first]||'')+portrait(rows,P[1-first],o,clues[1-first]||'')+together(rows,P)+method
 }
 })()
 
 /* ---------- 补充问题 ---------- */
 // clues[k] 是三位字符串，每位 0 表示未回答，1 到 5 对应选项。
 let clues=['',''],clueGame=0
+// bonds[k] 是第 k 位玩家为搭档选的称呼，1 到 8；bondWait 表示联机时搭档已经选好
+let bonds=['',''],bondWait=false
 function setClue(old,slot,value){const a=(old||'000').padEnd(3,'0').split('');a[slot]=String(value);return a.join('')}
 function drawReport(){
  const box=document.querySelector('#report')
  if(!box)return
  const open=Array.from(box.querySelectorAll('details'),d=>d.open),focus=document.activeElement?.dataset?.ask
  const at=focus&&document.activeElement.getBoundingClientRect().top
- box.innerHTML=insights(h,{clues,me:remote?side:-1})
+ box.innerHTML=insights(h,{clues,bonds,wait:bondWait,closed:remote&&roomClosed,me:remote?side:-1})
  box.querySelectorAll('details').forEach((d,i)=>{d.open=!!open[i]})
  const el=focus&&box.querySelector('[data-ask="'+focus+'"]')
  if(el){el.focus({preventScroll:true});scrollBy(0,el.getBoundingClientRect().top-at)}
@@ -285,4 +330,9 @@ function answerClue(k,slot,value){
  clues[k]=setClue(clues[k],slot,value)
  drawReport()
  if(remote)sendClue(clues[k])
+}
+function pickBond(k,value){
+ bonds[k]=String(value)
+ drawReport()
+ if(remote)sendBond(bonds[k])
 }
