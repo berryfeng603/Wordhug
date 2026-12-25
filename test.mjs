@@ -108,3 +108,28 @@ console.log('Pages PASS')
  assert.equal(next.game,2);assert.deepEqual(next.clue,['',''])
  console.log('identical words and clues PASS')
 }
+
+// 时间限制：回合 3 分钟、房间 60 分钟、邀请 30 分钟；互选称呼在双方都选好前保密
+{
+ const real=Date.now;let skip=0;Date.now=()=>real()+skip
+ const MIN=60000,room=n=>{const id=String(n).repeat(32);return async(k,op='read',word='',round=0,game=1)=>(await app.fetch(new Request('https://game/room',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k.repeat(32),id,op,word,round,game})}),{DB})).json()}
+ let r=room(2);await r('a','create');skip+=29*MIN;assert.equal((await r('a')).joined,false)
+ assert.equal((await r('b','join')).joined,true)
+ await r('a','word','海');skip+=3*MIN-1000;assert.ok(!(await r('a')).closed)
+ skip+=2000;let end=await r('b','word','山');assert.ok(end.closed);assert.match(end.error,/3 分钟/);assert.ok((await r('a')).closed)
+ r=room(3);await r('a','create');skip+=31*MIN;end=await r('b','join');assert.ok(end.closed);assert.match(end.error,/30 分钟/)
+ r=room(4);await r('a','create');await r('b','join')
+ for(let i=0;i<29;i++){skip+=2*MIN;await r('a','word','左',i);assert.equal((await r('b','word','右',i)).h.length,i+1)}
+ skip+=2*MIN+1000;end=await r('a');assert.ok(end.closed);assert.match(end.error,/60 分钟/)
+ r=room(5);await r('a','create');await r('b','join');await r('a','bond','1');assert.deepEqual((await r('a')).bond,['',''])
+ await r('a','word','云');await r('b','word','云');skip+=10*MIN;assert.ok(!(await r('a')).closed) // 出结果后不计回合时间
+ await r('a','bond','9');await r('a','bond','2');let view=await r('b');assert.deepEqual(view.bond,['','']);assert.equal(view.picked,true)
+ await r('b','bond','8');assert.deepEqual((await r('a')).bond,['2','8']);await r('a','bond','3');assert.deepEqual((await r('b')).bond,['2','8'])
+ await r('a','again');view=await r('b','again');assert.equal(view.game,2);assert.deepEqual(view.bond,['','']);assert.ok(view.turnLeft>179000)
+ skip+=51*MIN;assert.match((await r('a')).error,/3 分钟|60 分钟/)
+ Date.now=real
+ const two=c.run("insights([['旅行','爱情'],['云','云']],{bonds:['1','2']})");assert.match(two,/你是我的守护者/);assert.match(two,/你是我的聆听者/)
+ assert.doesNotMatch(c.run("insights([['旅行','爱情'],['云','云']],{bonds:['1','']})"),/你是我的|aria-pressed="true"/)
+ c.run('home()');assert.match(c.main.innerHTML,/每回合 3 分钟/);assert.match(c.main.innerHTML,/每个房间 60 分钟/)
+ console.log('time limits and bonds PASS')
+}
